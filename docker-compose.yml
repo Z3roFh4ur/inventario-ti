@@ -1,0 +1,92 @@
+# Frontend em Docker: serviço web-dev (Vite + hot reload). A API pode correr no Windows
+# (localhost:8000) ou no container (perfil docker-api). Postgres no PC ou em container (bundled-db).
+#
+# Outro PC (dev, hot reload):  scripts\docker-subir-dev.ps1
+# Outro PC (tudo em Docker):   scripts\docker-subir-tudo.ps1
+#
+# API também em Docker (usa Postgres no PC via host.docker.internal):
+#   docker compose --profile docker-api up -d --build
+# A pasta ./backend está montada em /app e o uvicorn corre com --reload (dev).
+#
+# Postgres só em Docker (BD isolada, host porta 5433):
+#   docker compose --profile bundled-db up -d --build
+#
+# Obrigatorio no repo: frontend/package.json + frontend/package-lock.json
+# (npm ci no arranque do web-dev instala xlsx e restantes deps).
+
+services:
+  db:
+    profiles:
+      - bundled-db
+    image: postgres:16-alpine
+    container_name: base-de-dados
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: inventario
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: inventario-docker
+    ports:
+      - "5433:5432"
+    volumes:
+      - inventario_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d inventario"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Scan de rede (ping/CIM) corre DENTRO deste processo: na rede do container costuma NÃO ver a LAN.
+  # Para scan igual ao PC, corre a API no Windows (uvicorn no host), não só este serviço.
+  api:
+    profiles:
+      - docker-api
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./backend:/app
+    env_file:
+      - ./backend/.env
+    command:
+      [
+        "uvicorn",
+        "app.core.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+      ]
+    environment:
+      # DATABASE_URL e SECRET_KEY vêm de backend/.env (nao versionar credenciais no compose).
+      # Docker Desktop (Windows/mac): ajuda o --reload a detetar alterações nos ficheiros
+      WATCHFILES_FORCE_POLLING: "true"
+
+  web-dev:
+    profiles:
+      - dev-live
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    image: inventario-frontend-dev
+    container_name: frontend-dev
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE: ${VITE_API_BASE:-http://localhost:8000}
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    ports:
+      - "5173:5173"
+
+volumes:
+  inventario_pgdata:
+  frontend_node_modules:

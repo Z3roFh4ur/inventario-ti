@@ -1,0 +1,34 @@
+{
+  "name": "inventario-frontend-react",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:local": "vite --host 0.0.0.0 --port 5174 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:e2e": "playwright test",
+    "test:e2e:auth": "playwright test tests/auth.spec.js",
+    "test:e2e:inventarios": "playwright test tests/inventarios.spec.js",
+    "test:e2e:localizacoes": "playwright test tests/localizacoes.spec.js",
+    "test:e2e:utilizadores": "playwright test tests/utilizadores.spec.js",
+    "test:e2e:computadores": "playwright test tests/computadores.spec.js",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^9.0.0",
+    "@mui/material": "^9.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.54.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.10"
+  }
+}

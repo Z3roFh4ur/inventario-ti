@@ -1,0 +1,464 @@
+================================================================================
+GUIA COMPLETO - NGINX (REVERSE PROXY) NA VM + FRONTEND/API NO WINDOWS
+Projeto: Inventario IT
+Ficheiro: docs/servidor-proxy-vm-passo-a-passo.txt
+Comandos.txt (resumo): docs\comandos.txt
+================================================================================
+
+PREENCHE OS TEUS IPs (exemplo que ja funcionou contigo - troca se mudar)
+------------------------------------------------------------------------
+IP da VM Ubuntu (hostname -I):      <IP_DA_VM>
+IP do Windows Wi-Fi (ipconfig):     <IP_DO_PC>
+Porta Frontend (Vite):              5173
+Porta API:                          8000   (NAO 8080, NAO 8300)
+
+================================================================================
+O QUE PRECISAS DE PERCEBER (VERSAO HONESTA - CHEGA)
+================================================================================
+1. VM na mesma rede que o PC (Bridged) - IP tipo <IP_DA_VM>
+2. Frontend no Windows a ouvir em 0.0.0.0:5173 ou pelo menos acessivel na LAN
+3. API no Windows a ouvir em 0.0.0.0:8000 (nao so 127.0.0.1)
+4. Nginx na VM:
+   - porta 80  -> frontend no Windows (5173)
+   - porta 8000 -> API / Swagger no Windows (8000)
+5. Abrir no browser:
+   - http://IP-DA-VM/             -> site
+   - http://IP-DA-VM:8000/docs    -> Swagger via proxy
+6. Firewall Windows a deixar entrar na porta 8000
+7. Se o frontend pela VM abrir mas a API falhar, o problema costuma ser CORS
+
+Reverse proxy em uma frase: Nginx = ponte; frontend/API = destino no teu PC.
+
+================================================================================
+QUEM E QUEM (NAO TROCAR)
+================================================================================
+  <IP_DA_VM>  -> VM (Nginx porta 80 + 8000)
+                  browser: http://<IP_DA_VM>/
+                  browser: http://<IP_DA_VM>:8000/docs
+
+  <IP_DO_PC>   -> Windows (frontend 5173 + API 8000)
+                  vai no proxy_pass do Nginx
+
+  127.0.0.1     -> so dentro do proprio PC/VM, NUNCA no proxy_pass
+
+================================================================================
+CHECKLIST - ORDEM EXACTA
+================================================================================
+[ ] A  VirtualBox: Rede ponteado (Bridged)
+[ ] B  VM: instalar e arrancar Nginx
+[ ] C  Windows: ver IP (ipconfig) + VM ver IP (hostname -I)
+[ ] C  Browser Windows: http://IP-DA-VM -> Welcome to nginx
+[ ] D  Windows: API com --host 0.0.0.0 --port 8000
+[ ] D  Windows: frontend em http://127.0.0.1:5173
+[ ] D  Windows: firewall porta 8000
+[ ] D  Windows: backend\.env com CORS a incluir http://IP-DA-VM
+[ ] E  VM: curl http://IP-WINDOWS:8000/ -> JSON da API
+[ ] E  VM: curl http://IP-WINDOWS:5173/ -> HTML do frontend
+[ ] F  VM: editar nginx default (duas portas)
+[ ] F  sudo nginx -t -> syntax is ok
+[ ] F  sudo systemctl reload nginx
+[ ] G  Browser: http://IP-DA-VM/
+[ ] G  Browser: http://IP-DA-VM:8000/docs
+
+================================================================================
+PARTE A - VIRTUALBOX (REDE)
+================================================================================
+
+A.1  VM DESLIGADA (Power off).
+
+A.2  VirtualBox -> VM Ubuntu -> Configuracoes -> Rede -> Adaptador 1:
+     [x] Ativar Adaptador de Rede
+     Ligado a:  Rede ponteado (Bridged Adapter)
+     Nome:      Wi-Fi (o mesmo do ipconfig no Windows)
+
+A.3  Arrancar VM.
+
+A.4  Confirmar IPs na mesma rede (ambos 192.168.1.x):
+     Windows (PowerShell):  ipconfig
+     VM (terminal):         hostname -I
+
+================================================================================
+PARTE B - INSTALAR NGINX NA VM (UBUNTU) - TODOS OS COMANDOS
+================================================================================
+
+sudo apt update
+sudo apt upgrade -y
+sudo apt install nginx -y
+sudo systemctl start nginx
+sudo systemctl enable nginx
+sudo systemctl status nginx
+
+# Depois de editar config (sempre):
+sudo nginx -t
+sudo systemctl reload nginx
+
+# Se precisares reiniciar a forca:
+sudo systemctl restart nginx
+
+# Parar Nginx:
+sudo systemctl stop nginx
+
+# Firewall VM (se ufw estiver active e noutro PC nao abrir):
+sudo ufw status
+sudo ufw allow 80/tcp
+sudo ufw allow 8000/tcp
+sudo ufw reload
+
+================================================================================
+PARTE C - TESTAR NGINX (WELCOME)
+================================================================================
+
+C.1  Na VM:
+     hostname -I
+
+C.2  No browser do WINDOWS:
+     http://<IP_DA_VM>
+     (usa o TEU IP da VM)
+
+     Deve aparecer: "Welcome to nginx!"
+
+C.3  Dentro da VM (browser):
+     http://127.0.0.1
+
+C.4  Se NAO abrir no Windows -> rever Bridged (Parte A), nao NAT.
+
+================================================================================
+PARTE D - WINDOWS: API (OBRIGATORIO PARA O NGINX)
+================================================================================
+
+D.1  PostgreSQL a correr + ficheiro backend\.env (DATABASE_URL, SECRET_KEY, etc.)
+
+D.2  Abrir PowerShell - pasta backend:
+
+cd "C:\caminho\para\inventario-ti\backend"
+
+# Primeira vez (se ainda nao tiveres venv):
+python -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
+
+# COMANDO PRINCIPAL - API acessivel pela VM (usa SEMPRE com Nginx):
+.\.venv\Scripts\python.exe -m uvicorn app.core.main:app --reload --host 0.0.0.0 --port 8000
+
+# So para ti no PC (SEM Nginx / sem VM) - NAO uses para o proxy:
+# .\.venv\Scripts\python.exe -m uvicorn app.core.main:app --reload --host 127.0.0.1 --port 8000
+
+D.3  Confirmar que escuta na rede (OUTRO PowerShell):
+
+netstat -an | findstr 8000
+
+TEM DE APARECER:
+  TCP    0.0.0.0:8000    0.0.0.0:0    LISTENING
+
+Se so aparecer 127.0.0.1:8000 -> a VM NUNCA liga. Para a API e usa --host 0.0.0.0.
+
+D.4  Teste no Windows (API directa, sem Nginx):
+
+http://127.0.0.1:8000/docs
+
+D.5  IP do Windows (anotar para o proxy_pass):
+
+ipconfig
+
+Wi-Fi -> Endereco IPv4 -> ex. <IP_DO_PC>
+
+================================================================================
+PARTE D-BIS - FIREWALL WINDOWS (SE curl NA VM DER TIMEOUT / 504)
+================================================================================
+
+PowerShell como ADMINISTRADOR:
+
+New-NetFirewallRule -DisplayName "API Inventario 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+
+# Se a rede Wi-Fi estiver como "Publica", ou muda para Privada nas definicoes Wi-Fi,
+# ou tambem:
+New-NetFirewallRule -DisplayName "API Inventario 8000 Public" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Public
+
+================================================================================
+PARTE D-TER - FRONTEND (PODE CONTINUAR LOCAL E TAMBEM PASSAR PELO NGINX)
+================================================================================
+
+cd "C:\caminho\para\inventario-ti\frontend"
+npm.cmd install
+npm.cmd run dev
+
+http://127.0.0.1:5173
+
+# Se der erro Execution Policy, usa npm.cmd (nao npm).
+# Se porta 5173 ocupada: npm.cmd run dev:local -> http://127.0.0.1:5174
+
+# IMPORTANTE - para o frontend aberto pela VM (ex.: http://<IP_DA_VM>/)
+# conseguir falar com a API, acrescenta a origem da VM ao backend\.env:
+#
+# INVENTARIO_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://<IP_DA_VM>
+#
+# Depois reinicia a API.
+
+================================================================================
+PARTE E - TESTAR VM -> WINDOWS (ANTES DO NANO)
+================================================================================
+
+Na VM (substituir pelo IP do Windows):
+
+curl http://<IP_DO_PC>:8000/
+
+curl -v --connect-timeout 5 http://<IP_DO_PC>:8000/
+
+curl -v --connect-timeout 5 http://<IP_DO_PC>:5173/
+
+ESPERADO (exemplo API):
+  {"mensagem":"API de inventario a funcionar"}
+
+Se TIMEOUT ou "Failed to connect":
+  -> API / frontend parados, IP errado, firewall, ou servico so em 127.0.0.1
+
+NOTA: ping pode FALHAR mesmo com tudo bem (Windows bloqueia ping).
+      O importante e o curl na porta 8000 e 5173.
+
+================================================================================
+PARTE F - CONFIGURAR NGINX (REVERSE PROXY: FRONTEND + SWAGGER)
+================================================================================
+
+F.1  Ativar site default (se precisares):
+
+sudo ln -sf /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
+
+F.2  Editar ficheiro:
+
+sudo nano /etc/nginx/sites-available/default
+
+F.3  APAGA O FICHEIRO TODO E DEIXA APENAS ISTO
+      (SEM # nas linhas activas; troca IP Windows):
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+
+    server_name _;
+
+    location / {
+        proxy_pass http://<IP_DO_PC>:5173;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 8000;
+    listen [::]:8000;
+
+    server_name _;
+
+    location / {
+        proxy_pass http://<IP_DO_PC>:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+F.4  ERROS QUE PARTEM O nginx -t (NAO REPETIR)
+
+  proxy_sey_header     -> ERRADO -> proxy_set_header
+  proxy_set_heder      -> ERRADO -> proxy_set_header
+  proxy_pass ... 8080  -> ERRADO -> porta 8000 da API
+  proxy_pass ... 8300  -> ERRADO -> porta 8000 da API
+  proxy_pass ...:5174  -> ERRADO -> aqui o Vite esta em 5173
+  meter server { ... } dentro de outro server { ... }
+                       -> ERRADO -> "'server' directive is not allowed here"
+  # na frente de location ou proxy_pass
+                       -> Nginx ignora = nao funciona
+
+F.5  GRAVAR NANO:
+  Ctrl+O -> Enter
+  Ctrl+X
+
+  Colar no terminal Ubuntu: Ctrl+Shift+V (nao Ctrl+V)
+
+F.6  APLICAR:
+
+sudo nginx -t
+sudo systemctl reload nginx
+
+SAIDA OK:
+  nginx: the configuration file ... syntax is ok
+  nginx: configuration file ... test is successful
+
+F.7  Ver se proxy_pass esta no ficheiro certo:
+
+grep proxy_pass /etc/nginx/sites-enabled/default
+
+================================================================================
+PARTE F-BIS - METODO ALTERNATIVO (ESCREVER FICHEIRO INTEIRO DE UMA VEZ)
+================================================================================
+Alternativa ao nano, na VM (troca <IP_DO_PC> pelo IP Windows):
+
+sudo bash -c 'cat > /etc/nginx/sites-available/default << "ENDOFFILE"
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+
+    server_name _;
+
+    location / {
+        proxy_pass http://<IP_DO_PC>:5173;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 8000;
+    listen [::]:8000;
+
+    server_name _;
+
+    location / {
+        proxy_pass http://<IP_DO_PC>:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+ENDOFFILE'
+
+sudo ln -sf /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
+sudo nginx -t
+sudo systemctl reload nginx
+
+================================================================================
+PARTE G - TESTES FINAIS (TODOS OS URLS)
+================================================================================
+
+G.1  Na VM (browser ou terminal):
+     http://127.0.0.1/               -> Frontend via Nginx
+     http://127.0.0.1:8000/docs      -> Swagger via Nginx
+     curl http://127.0.0.1/          -> HTML do frontend
+     curl http://127.0.0.1:8000/docs -> HTML/redirect OK
+
+G.2  No Windows (browser):
+     http://<IP_DA_VM>/            -> Frontend via Nginx (IP da VM)
+     http://<IP_DA_VM>:8000/docs   -> Swagger via Nginx (IP da VM)
+     http://127.0.0.1:5173           -> Frontend directo no PC
+     http://127.0.0.1:8000/docs      -> API directa no PC
+
+G.3  Noutro PC na MESMA Wi-Fi:
+     ping <IP_DA_VM>               -> pode falhar (normal)
+     http://<IP_DA_VM>/            -> TESTE REAL - Frontend
+     http://<IP_DA_VM>:8000/docs   -> TESTE REAL - Swagger
+
+G.4  NAO funciona:
+     http://127.0.0.1:5173 no outro PC
+                                     (127.0.0.1 e o proprio PC)
+     http://127.0.0.1:8000/docs no outro PC
+                                     (127.0.0.1 e o proprio PC)
+     Telefone em 4G                  (nao esta na LAN)
+     Internet publica sem router     (precisa port forward / VPS)
+
+================================================================================
+PARTE H - COLAR WINDOWS -> VM (VIRTUALBOX)
+================================================================================
+
+Menu VM -> Inserir Guest Additions -> instalar na VM -> reiniciar.
+Definicoes VM / ou menu Dispositivos -> Area de transferencia -> Bidirecional.
+No terminal Ubuntu:
+  copiar -> Ctrl+Shift+C
+  colar  -> Ctrl+Shift+V
+
+================================================================================
+PARTE I - PROBLEMAS E SOLUCOES (TODOS OS QUE APARECERAM)
+================================================================================
+
+I.1  nginx: test failed / unknown directive "proxy_sey_header"
+     -> Typo: tem de ser proxy_set_header (set + header)
+
+I.2  invalid number of arguments in "proxy_pass"
+     -> URL partida em 2 linhas; falta ; no fim; espacos a mais
+
+I.3  504 Gateway Timeout no browser (http://IP-DA-VM ou :8000)
+     -> Nginx OK mas nao chega ao Windows: firewall, servico parado, IP errado
+
+I.4  502 Bad Gateway
+     -> Mesma causa que I.3
+
+I.5  Frontend abre mas login / pedidos a API falham
+     -> faltou acrescentar http://IP-DA-VM em INVENTARIO_CORS_ORIGINS
+        e reiniciar a API
+
+I.6  nginx: test failed / "'server' directive is not allowed here"
+     -> Colaste um bloco server { ... } dentro de outro;
+        apaga o ficheiro todo e volta a colar
+
+I.7  Welcome nginx mas / ou :8000/docs nao abrem como esperado
+     -> o default ainda tem try_files ou config antiga;
+        confirma com:
+        cat /etc/nginx/sites-available/default
+
+I.8  Site so na VM, nao no Windows
+     -> NAT em vez de Bridged
+
+I.9  npm ENOENT package.json
+     -> cd frontend antes de npm.cmd (nao na raiz do projeto)
+
+I.10  Pasta sites-enable nao existe
+      -> O nome certo e sites-enabled (com d no fim)
+
+I.11  Repor config default quebrada:
+
+sudo apt install --reinstall nginx -y
+# depois volta a Parte F
+
+================================================================================
+PARTE J - COMANDOS COPIAR-COLAR (REFERENCIA RAPIDA)
+================================================================================
+
+--- VM ---
+hostname -I
+ping -c 3 <IP_DO_PC>
+curl http://<IP_DO_PC>:8000/
+curl http://<IP_DO_PC>:5173/
+sudo nano /etc/nginx/sites-available/default
+sudo nginx -t
+sudo systemctl reload nginx
+sudo systemctl status nginx
+grep proxy_pass /etc/nginx/sites-enabled/default
+
+--- Windows ---
+ipconfig
+netstat -an | findstr 8000
+netstat -an | findstr 5173
+cd "C:\caminho\para\inventario-ti\backend"
+.\.venv\Scripts\python.exe -m uvicorn app.core.main:app --reload --host 0.0.0.0 --port 8000
+cd "C:\caminho\para\inventario-ti\frontend"
+npm.cmd run dev
+
+--- URLs ---
+http://<IP_DA_VM>/             Frontend via Nginx (rede local)
+http://<IP_DA_VM>:8000/docs    Swagger via Nginx (rede local)
+http://127.0.0.1:8000/docs       API directa no PC
+http://127.0.0.1:5173            Frontend directo no PC
+
+================================================================================
+PARTE K - FRASE PARA RELATORIO / ORAL
+================================================================================
+
+"Implementei um reverse proxy com Nginx numa VM Ubuntu em rede Bridged.
+O Nginx recebe pedidos no IP da VM e encaminha o frontend pela porta 80
+para o servidor Vite no anfitriao Windows (porta 5173), mantendo tambem
+o acesso ao Swagger / API pela porta 8000. Testei o site e o /docs a
+partir da VM e de outro equipamento na mesma rede local."
+
+================================================================================
+FIM - Atualiza os IPs se o router mudar (ipconfig + hostname -I de novo).
+================================================================================

@@ -1,0 +1,158 @@
+# =============================================================================
+# Sistema de Inventário — ficheiros a não versionar
+# =============================================================================
+
+# --- Python (backend, script de rede, venv na raiz) ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+.eggs/
+*.manifest
+*.toc
+
+# Builds / packaging (raiz, backend, script de rede)
+build/
+dist/
+pip-wheel-metadata/
+develop-eggs/
+downloads/
+eggs/
+parts/
+sdist/
+var/
+wheels/
+MANIFEST
+*.whl
+
+# Virtualenvs
+venv/
+.venv/
+env/
+ENV/
+backend/.venv/
+backend/venv/
+
+# Testes, cobertura, linters
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+*.cover
+*.py,cover
+.tox/
+.nox/
+
+# --- Node / frontend (Vite + React) ---
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.npm
+.pnpm-debug.log*
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.tsbuildinfo
+.eslintcache
+
+# Vite
+**/node_modules/.vite/
+frontend/.vite/
+
+# --- Logs e temporários ---
+*.log
+logs/
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+*.orig
+
+# Outputs de scripts (rede / scan)
+resultado*.txt
+resultado*.json
+resultado_scan*.json
+
+# Bases de dados locais / dumps
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+pgdata/
+
+# --- Docker (overrides locais; não versionar segredos locais) ---
+docker-compose.override.yml
+docker-compose.*.local.yml
+.env.docker
+.env.docker.local
+
+# --- Segredos / ambiente ---
+.env
+.env.*
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+# Os modelos de configuracao sao versionados de proposito
+!.env.example
+!backend/.env.example
+
+# Chaves e credenciais
+*.pem
+*.key
+*.p12
+credentials.json
+secrets.json
+service-account*.json
+
+# Artefactos Windows locais
+*.exe
+*.msi
+*.lnk
+
+# Exports gerados localmente (opcional — descomenta se guardares no repo)
+# *.xlsx
+# export_*.xlsx
+
+# --- IDE / editor ---
+# Cursor: pasta local do IDE (definições partilháveis ficam em .vscode)
+.cursor/
+
+# VS Code: ignorar estado local; manter definições úteis do projeto
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+.idea/
+.claude/
+.kilo/
+.qodo/
+.agents/
+playwright-report/
+test-results/
+*.sublime-project
+*.sublime-workspace
+*.code-workspace
+
+# --- Sistema operativo ---
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

@@ -1,0 +1,119 @@
+COMANDOS — inventário IT
+Ficheiro: docs/comandos.txt
+
+Nao colar linhas que comecam por http no terminal (sao so para o browser).
+PowerShell: copia cada bloco de comandos de uma vez (cd + linha seguinte).
+
+================================================================================
+PRIMEIRA VEZ — venv backend + npm frontend (uma vez)
+================================================================================
+cd "C:\caminho\para\inventario-ti\backend"
+python -m venv .venv
+.\.venv\Scripts\pip.exe install -r requirements.txt
+cd "C:\caminho\para\inventario-ti\frontend"
+npm.cmd install
+
+================================================================================
+SEM NGINX — Terminal 1 API
+================================================================================
+cd "C:\caminho\para\inventario-ti\backend"
+.\.venv\Scripts\python.exe -m uvicorn app.core.main:app --reload --host 127.0.0.1 --port 8000
+
+SEM NGINX — Terminal 2 frontend
+cd "C:\caminho\para\inventario-ti\frontend"
+npm.cmd run dev
+
+SEM NGINX — se porta 5173 ocupada (Terminal 2)
+cd "C:\caminho\para\inventario-ti\frontend"
+npm.cmd run dev:local
+
+Browser API:  http://127.0.0.1:8000/docs
+Browser site: http://127.0.0.1:5173   ou   http://127.0.0.1:5174
+
+================================================================================
+SEM NGINX — acesso por outro dispositivo da MESMA rede local (sem VM/Nginx)
+================================================================================
+Por defeito o backend so aceita ligacoes do proprio PC (--host 127.0.0.1).
+Para outro aparelho na mesma rede (ex.: telemovel, portatil) conseguir aceder,
+troca so o --host do Terminal 1 API:
+
+cd "C:\caminho\para\inventario-ti\backend"
+.\.venv\Scripts\python.exe -m uvicorn app.core.main:app --reload --host 0.0.0.0 --port 8000
+
+Isto NAO publica nada na internet — so fica visivel dentro da tua rede local
+(Wi-Fi/router de casa). Nao e preciso mexer no CORS_ORIGINS do backend/.env:
+o backend ja aceita automaticamente qualquer IP privado da rede local
+(192.168.x.x, 10.x.x.x, 172.16-31.x.x) nas portas 5173/5174.
+
+Ve o teu IP atual: ipconfig  (campo "Endereco IPv4")
+Nos outros aparelhos, abre: http://TEU-IP:5173   (ex.: http://<IP_DO_PC>:5173)
+
+Opcional (Windows pode pedir para deixar passar no firewall — so rede Private):
+New-NetFirewallRule -DisplayName "API Inventario 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+
+================================================================================
+COM NGINX — Terminal 1 API (VM acede ao Windows)
+================================================================================
+cd "C:\caminho\para\inventario-ti\backend"
+.\.venv\Scripts\python.exe -m uvicorn app.core.main:app --reload --host 0.0.0.0 --port 8000
+
+COM NGINX — Terminal 2 frontend
+cd "C:\caminho\para\inventario-ti\frontend"
+npm.cmd run dev
+
+COM NGINX — firewall Windows (outro PowerShell COMO ADMINISTRADOR)
+New-NetFirewallRule -DisplayName "API Inventario 8000" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -Profile Private
+
+Browser API no PC: http://127.0.0.1:8000/docs
+Browser site:      http://127.0.0.1:5173
+API via Nginx VM: http://IP-DA-VM/docs   (ex.: http://<IP_DA_VM>/docs)
+
+COM NGINX — teste rapido no Windows (troca pelo IPv4 do ipconfig)
+curl http://<IP_DO_PC>:8000/docs
+
+COM NGINX — teste na VM Linux (troca pelo IP do Windows)
+curl -sI http://<IP_DO_PC>:8000/docs
+
+COM NGINX — ver se escuta na rede (PowerShell qualquer)
+netstat -an | findstr 8000
+
+Guia Nginx na VM (passo a passo):
+C:\caminho\para\inventario-ti\docs\servidor-proxy-vm-passo-a-passo.txt
+
+================================================================================
+Parar API e frontend
+================================================================================
+Ctrl+C no terminal de cada um.
+
+================================================================================
+Docker (na raiz do projeto)
+================================================================================
+cd "C:\caminho\para\inventario-ti"
+.\scripts\docker-subir-dev.ps1
+.\scripts\docker-subir-tudo.ps1
+docker compose stop
+docker compose down
+
+================================================================================
+Nginx na VM — ver se ficheiro esta bem
+================================================================================
+sudo nginx -t
+sudo systemctl reload nginx
+
+================================================================================
+backend\.env — JWT opcional
+================================================================================
+ACCESS_TOKEN_EXPIRE_MINUTES
+REFRESH_TOKEN_EXPIRE_DAYS
+
+================================================================================
+Playwright (frontend)
+================================================================================
+cd "C:\caminho\para\inventario-ti\frontend"
+npm.cmd run test:e2e
+
+cd "C:\caminho\para\inventario-ti\frontend"
+npm.cmd run test:e2e:ui
+
+cd "C:\caminho\para\inventario-ti\frontend"
+npm.cmd run test:e2e:headed
